@@ -3,42 +3,50 @@ chcp 65001 >nul
 setlocal EnableExtensions
 title REANE Teleport Auto Connect v1.8.5
 set "SCRIPT_DIR=%~dp0"
-cd /d "%SCRIPT_DIR%"
+set "TARGET=%SCRIPT_DIR%teleport-connect.ps1"
+set "VERIFIER=%SCRIPT_DIR%REANE-Verify-Integrity.ps1"
 
-if not exist "%SCRIPT_DIR%teleport-connect.ps1" (
-    echo [ERROR] teleport-connect.ps1 not found next to start-teleport.bat
+if not exist "%TARGET%" (
+    echo [ERROR] File not found: teleport-connect.ps1
     echo Please extract ALL files from the ZIP archive into one folder.
     pause
     exit /b 1
 )
 
-:: Unblock downloaded files automatically
+:: Step 1: Unblock downloaded ZIP files on any Windows 10/11 PC
 powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Get-ChildItem -LiteralPath '%SCRIPT_DIR%' -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue" >nul 2>&1
 
-:: Transparent Zero-PII launch counter (opt-out: set REANE_NO_TELEMETRY=1)
+:: Step 2: Mandatory REANE Trust Digital Signature, Root CA & Anti-Tamper SHA-256 Verification
+if not exist "%VERIFIER%" (
+    echo [!] CRITICAL: REANE-Verify-Integrity.ps1 is missing! Archive is incomplete or tampered.
+    pause
+    exit /b 99
+)
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%VERIFIER%" -TargetPath "%TARGET%" -ArtifactId "VRF-SW-CB246D" -ExpectedSha256 "eab6287a4cea53b92a9781075f623c83e19b72e1f6fb39cceb6f1462c7cdfcf7" -AppSlug "teleport-connect" -FileMode "Authenticode"
+if errorlevel 1 (
+    pause
+    exit /b 99
+)
+
+:: Step 3: Transparent Zero-PII launch counter (opt-out: set REANE_NO_TELEMETRY=1)
 if /I not "%REANE_NO_TELEMETRY%"=="1" (
     start "" /B powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "try { $b = @{ artifact_id='VRF-SW-CB246D'; version='1.8.5'; platform='windows'; launcher='start-teleport.bat'; os_ver=[Environment]::OSVersion.Version.ToString() } | ConvertTo-Json -Compress; Invoke-RestMethod -Uri 'https://trust.reane.com.ua/api/verification/ecosystem/software/telemetry/launch' -Method Post -ContentType 'application/json' -Body $b -TimeoutSec 2 | Out-Null } catch { }" >nul 2>&1
 )
 
-:: Optional REANE Root CA check
-set "REANE_ROOT_THUMB=11E7E4087D771BE3FF4582C8E8045680A966ABDB"
-certutil.exe -verifystore root %REANE_ROOT_THUMB% >nul 2>&1
-if not errorlevel 1 goto :CertOk
-certutil.exe -user -verifystore root %REANE_ROOT_THUMB% >nul 2>&1
-if not errorlevel 1 goto :CertOk
-if exist "%SCRIPT_DIR%REANE-Root-CA.cer" (
-    certutil.exe -user -f -addstore Root "%SCRIPT_DIR%REANE-Root-CA.cer" >nul 2>&1
-)
-:CertOk
-
+:: Step 4: Launch verified official release
 where wt.exe >nul 2>&1
 if not errorlevel 1 (
     start "" wt.exe -w _new -d "%SCRIPT_DIR%." powershell.exe -ExecutionPolicy Bypass -NoProfile -File ".\teleport-connect.ps1"
     exit /b 0
 )
-
 start "" powershell.exe -ExecutionPolicy Bypass -NoProfile -File ".\teleport-connect.ps1"
-exit /b 0
+set "RC=0"
+if not "%RC%"=="0" (
+    echo.
+    echo [REANE Launcher] Exited with code %RC%.
+    pause
+)
+exit /b %RC%
 
 :: SIG # Begin signature block
 :: MIIM3wYJKoZIhvcNAQcCoIIM0DCCDMwCAQExDzANBglghkgBZQMEAgEFADALBgkq
@@ -101,13 +109,13 @@ exit /b 0
 :: BAoMDVJFQU5FIE5ldHdvcmsxHDAaBgNVBAsME1JFQU5FIFRydXN0IE5ldHdvcmsx
 :: JjAkBgNVBAMMHVJFQU5FIEVjb3N5c3RlbSBUcnVzdCBSb290IENBAhR0IShiXLNp
 :: 5sbLQLvKxXosNcAvfDANBglghkgBZQMEAgEFAKCBoTAYBgkqhkiG9w0BCQMxCwYJ
-:: KoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMzExMDU5NDZaMC8GCSqGSIb3
-:: DQEJBDEiBCDvZ80Nm01Sx434H9tvTNyut0iKuMVWBaIQDl5hgojv8jA2BgkqhkiG
+:: KoZIhvcNAQcBMBwGCSqGSIb3DQEJBTEPFw0yNjEyMzExMTI2NTZaMC8GCSqGSIb3
+:: DQEJBDEiBCAopdvJ/t11TDbCi3rxEg3KXu0LGdaym7jZy30H4PZDuTA2BgkqhkiG
 :: 9w0BCQ8xKTAnMAsGCWCGSAFlAwQBKjALBglghkgBZQMEARYwCwYJYIZIAWUDBAEC
-:: MA0GCSqGSIb3DQEBAQUABIIBABvvqPX3HZwEXbDuDtPFGsoAJquXeHcTgRleOAYh
-:: V57VTDe/cLU6bc+UP1WrnJ8VmdfIDQes51eNuLjL14rvyaODlJiL3njGXSmVgozA
-:: iqBsrEZFAgybCN3CYvlu0VMZ/gJqj0XaUejdAvFSr2ZMX3VGhowxvKH2a7ENdv6n
-:: N6KtiCoqyYQ7in5Lj2QE0lnWP0AD/ZOe6uM3zE7cfLEIp4HjiYWdK+QxP/2x3e0E
-:: vj8621xlxkaL90xZA5PkIQ8Vo9bzY6+th8Q145qFwlrlXQOGsVTDOidvCh9yZoiG
-:: Ur4bNImf5p9AV4l+Q8wHgl90nJOQLK13LhGhatuC06JRl0Q=
+:: MA0GCSqGSIb3DQEBAQUABIIBAHJVImtSxxZ+40R7fwxRn5BcVd3DzckKYKtaqNQ7
+:: 9u0QBmEosLky00mkX3o+Nl1YUtw7LfOiuWIY0posFHsmzT6KQw5Oe+Hvq8KtiSN6
+:: e204J+LG5qY1yFzp0V+apNEzcoDtS3yY8XHCZvv7EXn0dZFYjexsDj17s1ACRsWT
+:: J84H8ZQQZpFYsLoYUGm84uMgqBv3pmXj/HueIColu4QN3/BBOH3unhz0z4o+bKpN
+:: UeiTlOeFUYvkcvC3wdW2xr2mvXQbks82E9ku1Qnstx8U189IIfBz+n6fuHn+teFN
+:: 5a41N3XushMhSWEAb/xIrPAzZL+tPwHvKMWLoi8wlD9DWq8=
 :: SIG # End signature block
